@@ -22,6 +22,7 @@ from linking_engine import build_pages, run_all_rules, EMBEDDING_TOP_N_MAX
 from io_utils import read_url_list_file, read_internal_html_file
 from export import build_review_workbook, build_contentful_matrix, SOURCE_TYPE_SHEET_NAMES
 import ai_eval
+import filter_ui
 import supabase_cache
 
 
@@ -132,7 +133,15 @@ st.caption(
     "w obie strony (marka i filtr tez linkuja do innych stron, nie tylko sa targetem)."
 )
 
-with st.expander("Jak to dziala? (kliknij, zeby rozwinac)", expanded=False):
+TRYB_FILTRY = "Kategorie filtrowane (matryca z anchorami i wolumenami z Ahrefs)"
+TRYB_KATEGORIE = "Kategorie, marki i filtry (lista kandydatow do oceny)"
+tryb = st.radio(
+    "Co chcesz przygotowac?",
+    [TRYB_FILTRY, TRYB_KATEGORIE],
+    disabled=_ai_thread_running() or filter_ui.trwa_ocena(),
+)
+
+with st.expander("Jak dziala lista kandydatow (kategorie, marki i filtry)? (kliknij, zeby rozwinac)", expanded=False):
     st.markdown(
         """
 1. **Kategorie / Filtry / Marki** - listy URL-i (xlsx z kolumna adresu, albo sitemapa XML).
@@ -473,6 +482,19 @@ with col2:
     internal_html_file = st.file_uploader(
         "Internal HTML (eksport crawlera, xlsx lub csv)", type=["xlsx", "xls", "csv"], key="internal_html"
     )
+
+if tryb == TRYB_FILTRY:
+    filter_ui.pokaz(
+        {"Kategorie": kategorie_file, "Filtry": filtry_file, "Marki": marki_file, "Internal HTML": internal_html_file},
+        {
+            "sufiks": _configured_anchor_suffix(),
+            "klucz": _configured_openai_key(),
+            "model": _configured_openai_model(),
+            "sb_url": _configured_supabase_url(),
+            "sb_key": _configured_supabase_key(),
+        },
+    )
+    st.stop()
 
 st.header("2. Wykluczenia")
 c1, c2, c3, c4 = st.columns(4)

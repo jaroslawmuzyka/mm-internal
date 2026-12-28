@@ -5,7 +5,13 @@ Aplikacja Streamlit generujaca propozycje linkowania wewnetrznego
 Zaprojektowana pod kategorie e-commerce, dziala na dowolnej stronie z podobna
 struktura (kategorie / filtry-fasety / strony marek + breadcrumb).
 
-## Jak to dziala
+Na gorze aplikacji wybierasz jeden z dwoch trybow:
+
+- **Kategorie filtrowane** - gotowa matryca (maks. 20 linkow na filtr) z anchorami i wolumenami z Ahrefs.
+  Opis: sekcja "Matryca dla kategorii filtrowanych".
+- **Kategorie, marki i filtry** - lista kandydatow do oceny i macierz Contentful. Opis: ponizej.
+
+## Jak to dziala (kategorie, marki i filtry)
 
 1. **Wgrywasz 4 pliki:**
    - **Kategorie** - lista URL-i stron kategorii (xlsx z kolumna adresu, albo
@@ -402,6 +408,54 @@ kiedys byl potrzebny, np. marka<->marka) jest ta sama: skopiuj wlasciwa
 jak w `build_brand_filter_candidates`, dopisz odwrotnosc od razu obok
 oryginalu w tej samej funkcji.
 
+## Matryca dla kategorii filtrowanych (`filter_matrix.py`, `filter_ui.py`)
+
+Osobny generator: zrodlem sa filtry (`...html?parametr=wartosc`), maks. 20 linkow na strone, jeden staly
+anchor na URL, kolejnosc malejaco po wolumenie.
+
+**W aplikacji** (tryb "Kategorie filtrowane"):
+
+1. Wgraj Kategorie, Filtry, Marki, Internal HTML oraz eksport z Ahrefs (Organic keywords).
+2. Opcjonalnie: "Przygotuj liste fraz do Ahrefs" -> wklej liste do Keywords Explorer (Polska) -> wyeksportuj CSV ->
+   wgraj w polu "Ahrefs: brakujace wolumeny".
+3. "Utworz rekomendacje" -> pobierz matryce (XLSX). Wyniki mozna podejrzec dla kazdego filtra.
+
+Ocena AI (opcjonalna) obejmuje tylko propozycje oparte wylacznie na embeddingach (`TYLKO_EMBEDDING`). Uzywa tych
+samych promptow, klucza OpenAI i tabeli `ai_link_evaluations` w Supabase, co drugi tryb, wiec oceny sa wspolne.
+Pary z ocena NIE odpadaja, a ich miejsce zajmuje nastepna propozycja. Ocena trafia do kolumny `Ocena_AI`.
+
+**Z wiersza polecen** (ten sam wynik, bez oceny AI):
+
+    python filter_matrix.py --dane dane_filtry --wynik MATRYCA-FILTRY.xlsx
+
+Opcja `--bez-konkurencyjnych-marek` wylacza linki filtr marki -> filtr innej marki.
+
+Pliki w folderze `--dane` (ignorowane przez git):
+
+| Plik | Zawartosc |
+|---|---|
+| `crawl.xlsx` | Internal HTML ze Screaming Froga |
+| `kategorie`, `filtry`, `marki` (`.xml`/`.xlsx`/`.csv`) | listy URL-i / sitemapy |
+| `ahrefs*.csv` / `ahrefs*.xlsx` | eksport z Ahrefs, patrz nizej; moze byc kilka plikow |
+| `anchory_reczne.csv` (opcjonalny) | `url,anchor` - nadpisuje automat |
+
+Eksport z Ahrefs: Site Explorer -> Organic keywords -> Polska -> Export (CSV). Wymagane kolumny: `Keyword`,
+`Volume` i `Current URL` (lub `URL`), zalecana `Current position` (lub `Position`). Plik nazwij `ahrefs.csv`.
+Nie trzeba go czyscic ani zmieniac kodowania.
+
+Kazdy URL dostaje jeden anchor, a jeden anchor nalezy do jednego URL-a. Wygrywa fraza z najwiekszym wolumenem
+ze wszystkich plikow `ahrefs*`, ktora zawiera produkt i wartosc filtra, nie ma obcych slow, literowek ani
+urwanego konca. Liczba pojedyncza ma pierwszenstwo, chyba ze mnoga ma 3x wiekszy wolumen. Brak frazy = H1.
+
+Drugi plik (wolumeny): po uruchomieniu powstaje `<wynik>-frazy-do-ahrefs.txt`. Wklej liste do Keywords Explorer
+(Polska), wyeksportuj CSV, zapisz w folderze jako np. `ahrefs-wolumeny-2.csv` (bez kolumny z URL-em) i uruchom
+skrypt ponownie.
+
+Dobor linkow: ocena = podobienstwo tresci (kolumna `Extract embeddings from page content` w crawlu) + premia za
+relacje + wolumen. Relacje nie maja zarezerwowanych miejsc. Strony ponizej `MIN_PODOBIENSTWO` odpadaja, wiec
+niektore filtry maja mniej niz 20 linkow. Bez embeddingow w crawlu licza sie same relacje i wolumen. Ustawienia:
+`RELACJE`, `WAGA_WOLUMENU`, `MIN_PODOBIENSTWO`.
+
 ## Haslo dostepu i inne Secrets
 
 Aplikacja jest zabezpieczona hasłem (ekran logowania przed wgraniem plikow).
@@ -454,6 +508,8 @@ app.py               - interfejs Streamlit (UI, wgrywanie plikow, przyciski)
 linking_engine.py     - czysta logika regul (bez zaleznosci od Streamlit)
 io_utils.py           - wczytywanie xlsx/csv/sitemap -> znormalizowane dane
 export.py             - budowa dwoch plikow xlsx wyjsciowych
+filter_matrix.py      - matryca dla kategorii filtrowanych: anchory i dobor linkow
+filter_ui.py          - tryb "Kategorie filtrowane" w aplikacji
 ai_eval.py             - integracja z OpenAI: ocena TAK/NIE/MOŻE dla embedding_podobienstwo
 supabase_cache.py      - opcjonalny cache ocen AI w Supabase (odczyt/zapis przez REST API)
 requirements.txt

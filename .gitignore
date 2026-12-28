@@ -6,3 +6,10 @@ venv/
 *.xlsx
 !sample_data/*.xlsx
 .streamlit/secrets.toml
+
+# Dane klienta i pliki wynikowe - nigdy do repo
+*.xls
+*.csv
+*.xml
+~$*
+*-frazy-do-ahrefs.txt
