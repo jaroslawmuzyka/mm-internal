@@ -451,6 +451,10 @@ Drugi plik (wolumeny): po uruchomieniu powstaje `<wynik>-frazy-do-ahrefs.txt`. W
 (Polska), wyeksportuj CSV, zapisz w folderze jako np. `ahrefs-wolumeny-2.csv` (bez kolumny z URL-em) i uruchom
 skrypt ponownie.
 
+Lista zawiera nazwy stron w kilku zapisach (liczba, szyk, zamienniki z `ZAMIENNIKI`, np. mysz/myszka), z pominieciem
+fraz, ktore w tym samym zapisie sa juz w ktoryms z plikow z Ahrefs. Fraza z pustym wolumenem w Keywords Explorer
+liczy sie jako sprawdzona. Zbedny jest wiec kazdy plik poza eksportem Organic keywords i eksportem tej listy.
+
 Dobor linkow: ocena = podobienstwo tresci (kolumna `Extract embeddings from page content` w crawlu) + premia za
 relacje + wolumen. Relacje nie maja zarezerwowanych miejsc. Strony ponizej `MIN_PODOBIENSTWO` odpadaja, wiec
 niektore filtry maja mniej niz 20 linkow. Bez embeddingow w crawlu licza sie same relacje i wolumen. Ustawienia:

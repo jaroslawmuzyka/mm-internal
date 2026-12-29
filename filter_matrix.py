@@ -111,7 +111,8 @@ SKROTY = {"rtx", "gtx", "vr", "3d", "5g", "hdd", "dvd", "cd", "mp3", "mp4", "ddr
           "ip", "fm", "ram", "dj", "plc", "sim", "dvb", "t2", "hevc", "pc", "tv", "led", "oled", "qled", "qned", "4k", "8k", "usb", "ssd", "gps", "nfc", "ips", "tn", "lg",
           "tcl", "hp", "ps5", "ps4", "ip", "lego", "mpm", "wmf", "jbl", "hmd", "pdp", "zte", "aeg", "msi",
           "jmgo", "xgimi", "gb", "tb", "sim", "se", "xr", "pc", "hdmi", "rgb", "hd", "anc", "agd", "xl", "ipl", "led"}
-PISOWNIA = {"imac": "iMac", "oppo": "Oppo", "poco": "Poco", "sup": "SUP", "iphone": "iPhone", "ipad": "iPad", "esim": "eSIM", "airpods": "AirPods", "macbook": "MacBook",
+PISOWNIA = {"tp link": "TP-Link", "d link": "D-Link", "oral b": "Oral-B", "wd": "WD", "dji": "DJI", "gopro": "GoPro",
+            "sandisk": "SanDisk", "steelseries": "SteelSeries", "switch": "Switch", "dvb t2": "DVB-T2", "imac": "iMac", "oppo": "Oppo", "poco": "Poco", "sup": "SUP", "iphone": "iPhone", "ipad": "iPad", "esim": "eSIM", "airpods": "AirPods", "macbook": "MacBook",
             "playstation": "PlayStation", "delonghi": "DeLonghi", "hyperx": "HyperX", "wifi": "Wi-Fi",
             "tp": "TP", "bluetooth": "Bluetooth", "android": "Android", "karcher": "Kärcher",
             "ultragear": "UltraGear", "8bitdo": "8BitDo", "a4tech": "A4Tech", "oneplus": "OnePlus",
@@ -259,8 +260,6 @@ class Strona:
         self.rodzic = self.crumbs_u[-1] if self.crumbs_u else None
         self.poziom = len(self.crumbs)
         self.ok = r["status_code"] == 200 and r["indexability"] == "Indexable" and not r["soft_404"]
-        self.na_stronie = {unquote(u) for k in ("menu_main", "menu_left", "category_box", "bottom")
-                           for u in r["existing_links_" + k]}
         self.baza, _, q = self.url.partition("?")
         self.param, _, w = q.partition("=")
         self.param, w = unquote(self.param), unquote(w)
@@ -391,6 +390,50 @@ def warianty(p: Strona, a: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def zamienniki(p: Strona) -> list[str]:
+    """Inne popularne nazwy tej samej strony - tylko do listy fraz do sprawdzenia w Keywords Explorer."""
+    marka = p.wartosc if p.param == "brand" else ""
+    if p.typ == "brand" and p.poziom > 1:
+        marka = p.url.split("/brand/")[-1].split("/")[0].replace("-", " ")
+    out = [a.lower() for a in p.warianty]
+    if p.typ == "category":
+        out.append(p.slug.replace("-", " ") if re.search(r"[ąćęłńóśźż]", p.h1.lower()) is None or "air-fryer" in p.slug
+                   else p.h1.lower())
+        for c in re.split(r"\s+i\s+|,\s*", p.h1.lower())[:1]:                  # "Gry planszowe i towarzyskie"
+            out += [c, (pojedyncza(c.capitalize()) or c).lower()]
+    for wz, zam in ZAMIENNIKI:
+        out += [re.sub(wz, zam, a) for a in out if re.search(wz, a)]
+    for a in list(out):
+        ts, mk = a.split(), marka.lower().split()
+        i = next((i for i in range(1, len(ts)) if mk and ts[i:i + len(mk)] == mk), 0)
+        if i:
+            r = ts[:i] + ts[i + len(mk):]
+            if "i" in r or r[0] not in _POJ:
+                continue                                    # szyk przestawiamy tylko w l. pojedynczej
+            out.append(" ".join(r + mk))                                         # "pralka slim beko"
+            if r[1:2] and (r[1] in {"do", "slim", "side", "mini", "ładowana", "na", "ip"} or r[1] in SKROTY):
+                out.append(" ".join(r[:1] + mk + r[1:]))                         # "pralka beko slim"
+            elif len(r) > 2 and r[1] not in SPOJNIKI and re.search(r"(y|i|a)$", r[1]) and r[2] not in ("na", "do"):
+                out.append(" ".join(r[:2] + mk + r[2:]))                         # "smartwatch męski huawei z gps"
+        elif len(ts) > 2 and ts[0] not in _RZ and ts[1] in _RZ and "do" not in ts:
+            out.append(" ".join(ts[1:] + ts[:1]))                                # "rower elektryczny miejski"
+        m = re.fullmatch(r"(\S+) (\d+ (?:cali|cale|cm|kg)) (.+)", a)
+        if m:
+            out.append(f"{m[1]} {m[3]} {m[2]}")                                  # "telewizor mini led 50 cali"
+    return [a for a in dict.fromkeys(" ".join(a.split()) for a in out) if czysta(a) and norm(a) not in _RZ_OGOLNE]
+
+
+ZAMIENNIKI = [(r"^(mysz\w*) komputerow[ae]$", r"\1"), (r"^ekspres (?!do |ciś|kol|prz|na )", "ekspres do kawy "),
+              (r"^mysz\b", "myszka"), (r"^(pad|kontroler) do (gier|pc)\b", "pad"), (r"^kontroler\b", "pad"),
+              (r"^kuchenka mikrofalowa\b", "mikrofalówka"), (r"^maszynka do strzyżenia włosów\b", "maszynka do włosów"),
+              (r"^playstation 5\b", "ps5"), (r"^ps5\b", "playstation 5"), (r"^drukarka etykiet", "drukarka do etykiet"),
+              (r"^czajnik elektryczny\b", "czajnik"), (r"z funkcją mikrofali", "z mikrofalą"),
+              (r"^mikrofon do komputera\b", "mikrofon"), (r"^pralka wolnostojąca|^pralka automatyczna", "pralka")]
+_RZ = {x for k, (b, _) in RZECZOWNIKI.items() for x in (k, b)}
+_POJ = {b for b, _ in RZECZOWNIKI.values()} | {"mysz", "myszka", "mikrofalówka", "air"}
+_RZ_OGOLNE = {"akcesoria", "urzadzenia", "sprzet"}
+
+
 def _formy(p: Strona) -> tuple[set, set, set]:
     """(slowa dozwolone, tylko l. mnoga, tylko l. pojedyncza) dla anchora strony - literowki i przypadki odpadaja."""
     mn = {t for a in p.warianty for t in slowa(a)} | set(slowa(p.h1)) | set(slowa(p.slug.replace("-", " ")))
@@ -469,10 +512,12 @@ def _jednostka(a: str, p: Strona) -> str:
 
 
 POPRAWKI = [                                # ostatni szlif zapisu anchora (regex, zamiana)
-    (r"\s+–\s+.*poleca$", ""), (r"^Pendrive\s\W\s*pamięci przenośne", "Pendrive"),
+    (r"\s+–\s+.*poleca$", ""), (r"Pendrive\s\W\s*pamięci przenośne", "Pendrive"),
     (r"^Kierownice do gier\s\W\s*PC", "Kierownice do gier"),
     (r"^Apple (iPhone|iPad)", r"\1"), (r"\b(suszarko|lokówko) (lokówka|suszarka)", r"\1-\2"),
-    (r"z jonizacja\b", "z jonizacją"), (r"\busb c\b", "USB-C"), (r"\bfull hd\b", "Full HD"),
+    (r"z jonizacja\b", "z jonizacją"), (r"\busb[ -]c\b", "USB-C"), (r"\bfull ?hd\b", "Full HD"),
+    (r"\bs(\d\d)\b", r"S\1"), (r"^(Galaxy .*) Samsung$", r"Samsung \1"), (r"\bpodkladk", "podkładk"),
+    (r"z klawiatura\b", "z klawiaturą"), (r"\bwodoszczelny\b", "wodoszczelny"), (r"(?<=\s)cyfrowy\b", "cyfrowy"),
     (r"(\d+) ?hz\b", r"\1 Hz"), (r"\bfiolet$", "fioletowy"), (r"^eSIM (iPhone.*)$", r"\1 eSIM"),
     (r"^(iPhone.*) etui$", r"Etui \1"), (r"^Case (iPhone)", r"Etui \1"),
     (r"\b(lodówko|pralko|gazowo) (zamrażark|suszark|elektryczn)", r"\1-\2"),
@@ -491,9 +536,10 @@ def _szlif(a: str, p: Strona) -> str:
         marka = p.url.split("/brand/")[-1].split("/")[0].replace("-", " ")
     if marka and not a.startswith("LEGO"):
         # naturalny szyk: "Beko pralka 6 kg" -> "Pralka 6 kg Beko" (nazwy linii, np. Philips Lumea, bez zmian)
-        ts, ile = a.split(), len(marka.split())
+        ts = a.split()
+        ile = next((i for i in range(1, len(ts)) if norm(" ".join(ts[:i])) == norm(marka)), 0)     # "TP-Link" = 1 slowo
         reszta = ts[ile:]
-        if norm(" ".join(ts[:ile])) == norm(marka) and reszta and \
+        if ile and not norm(" ".join(reszta)).startswith("galaxy") and \
                 (p.typ == "brand" or not norm(p.h1).startswith(norm(marka))) and "–" not in a and \
                 any(pasuje(t, x) for t in slowa(" ".join(reszta)) for x in slowa(p.h1)):
             a = " ".join(reszta + ts[:ile])
@@ -598,7 +644,8 @@ def nadaj_anchory(strony: dict, rank: dict, wol: dict, reczne: dict, wol_frazy=(
             anchor = _szlif(anchor, p)
         p.anchor, p.zrodlo_anchora = anchor, zrodlo
         zajete[klucz_frazy(anchor)] = p.url
-        p.wolumen, p.zrodlo_wolumenu = v or 0, "Ahrefs" if v is not None else "brak danych"
+        p.wolumen = v or 0
+        p.zrodlo_wolumenu = "Ahrefs" if v else "brak danych" if v is None else "0 w Ahrefs"
 
     def z_frazy(u, q, v, zrodlo):
         a = _jednostka(ladnie(q, marki, ogon, strony[u].h1), strony[u])
@@ -905,7 +952,7 @@ def czytaj_ahrefs(pliki) -> tuple[list[tuple], dict, set, list[str]]:
     if not pliki:
         raise BladDanych("Brak pliku z Ahrefs (Organic keywords).")
     info = []
-    wiersze, wol, brudne = [], {}, {}
+    wiersze, wol = [], {}
     frazy = set()
     for f in pliki:
         it = _tabela(f)
@@ -922,9 +969,8 @@ def czytaj_ahrefs(pliki) -> tuple[list[tuple], dict, set, list[str]]:
             if kk is not None and w[kk] and str(w[kk]).strip().lower() not in ("pl", "poland", "polska"):
                 continue                                    # wolumen z innego kraju
             q, v = str(w[kq]).strip(), _liczba(w[kv])
-            if v is not None:
-                d = wol if czysta(q) else brudne            # "+iphone 15" ma inny wolumen niz "iphone 15"
-                d[norm(q)] = max(v, d.get(norm(q), 0))
+            if czysta(q):                                   # "купить iphone" to nie to samo, co "iphone"
+                wol[norm(q)] = max(v or 0, wol.get(norm(q), 0))     # pusty wolumen = sprawdzone, Ahrefs nic nie ma
                 frazy.add(q)
             if ku is not None and len(w) > ku and w[ku]:
                 poz = _liczba(w[kp]) if kp is not None and len(w) > kp else None
@@ -933,7 +979,7 @@ def czytaj_ahrefs(pliki) -> tuple[list[tuple], dict, set, list[str]]:
         info.append(f"{f.name}: {ile} fraz" + ("" if ku is not None else " (bez kolumny URL - tylko wolumeny)"))
     if not wiersze:
         raise BladDanych("Zaden plik z Ahrefs nie zawiera fraz z URL-ami (kolumna 'Current URL' lub 'URL').")
-    return wiersze, {**brudne, **wol}, frazy, info
+    return wiersze, wol, frazy, info
 
 
 def wczytaj(crawl, kategorie, filtry, marki, ahrefs: list, reczne: dict | None = None, sufiks: str = ""):
@@ -985,8 +1031,11 @@ def przygotuj(dane, bez_konkurencji=False):
     strony, rank, wol, reczne, obce, frazy, _ = dane
     konflikty, odrzucone = nadaj_anchory(strony, rank, wol, reczne, frazy)
     d = Dobor(strony, bez_konkurencji)
-    d.do_sprawdzenia = sorted({a.lower() for u, p in strony.items() if u in d.cele or (p.typ == "filter" and p.ok)
-                               for a in p.warianty if norm(a) not in wol})
+    znane, lista = {q.lower() for q in frazy}, set()        # dokladny zapis: "lodowka" ma inny wolumen niz "lodówka"
+    for u, p in strony.items():
+        if u in d.cele or (p.typ == "filter" and p.ok):
+            lista.update(a for a in zamienniki(p) if a not in znane)
+    d.do_sprawdzenia = sorted(lista)
     return strony, d, konflikty, odrzucone, obce
 
 
@@ -1017,10 +1066,10 @@ def zapisz(wynik, strony, linki, d, konflikty, odrzucone, obce):
     ark("Matryca URL + anchor", ["Source_URL"] + [x for i in n for x in (f"Anchor_{i}", f"Link_{i}")],
         [[u] + [x for k in linki[u] for x in (k[2].anchor, k[2].url)] for u in src], [70])
     ark("Lista linkow", ["Source_URL", "Pozycja", "Anchor", "Target_URL", "Wolumen", "Zrodlo_wolumenu", "Relacja",
-                         "Typ_celu", "Juz_na_stronie", "Podobienstwo", "Ocena_AI"],
+                         "Typ_celu", "Podobienstwo", "Ocena_AI"],
         [[u, i, k[2].anchor, k[2].url, k[2].wolumen, k[2].zrodlo_wolumenu, k[1], k[2].typ,
-          "tak" if unquote(k[2].url) in strony[u].na_stronie else "", k[3], d.oceny.get((u, k[2].url), "")]
-         for u in src for i, k in enumerate(linki[u], 1)], [70, 9, 38, 70, 11, 24, 30, 12, 14, 13, 11])
+          k[3], d.oceny.get((u, k[2].url), "")]
+         for u in src for i, k in enumerate(linki[u], 1)], [70, 9, 38, 70, 11, 24, 30, 12, 13, 11])
     przych = Counter(k[2].url for w in linki.values() for k in w)
     uzyte = {u for u, p in strony.items() if p.typ == "filter"} | set(przych)
     ark("Anchory", ["URL", "Anchor", "Wolumen", "Zrodlo_wolumenu", "Zrodlo_anchora", "H1", "Typ",
@@ -1028,11 +1077,6 @@ def zapisz(wynik, strony, linki, d, konflikty, odrzucone, obce):
         [[u, p.anchor, p.wolumen, p.zrodlo_wolumenu, p.zrodlo_anchora, p.h1, p.typ, p.fraz, przych[u]]
          for u, p in sorted(((u, strony[u]) for u in uzyte), key=lambda x: (-x[1].wolumen, x[0]))],
         [70, 38, 11, 24, 24, 38, 12, 16, 16])
-    slabe = [p for p in d.cele.values() if p.typ == "filter" and przych[p.url] < MIN_LINKOW_PRZYCHODZACYCH]
-    ark("Dolinkuj z kategorii", ["Kategoria_zrodlowa", "Anchor", "Filtr_docelowy", "Wolumen",
-                                 "Linki_przychodzace_z_filtrow"],
-        [[p.baza, p.anchor, p.url, p.wolumen, przych[p.url]] for p in sorted(slabe, key=lambda p: (-p.wolumen, p.url))],
-        [70, 38, 80, 11, 16])
     brak = sorted({strony[u].anchor for u in uzyte if strony[u].zrodlo_wolumenu == "brak danych"})
     ark("Brak wolumenu", ["Anchor (do wklejenia w Keywords Explorer)"], [[a] for a in brak], [50])
     ark("Kanibalizacja", ["Fraza", "Wolumen", "URL", "Pozycja", "URL_wygrywajacy", "Pozycja_wygrywajacego"],

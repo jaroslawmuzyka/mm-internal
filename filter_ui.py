@@ -92,7 +92,7 @@ def _zbuduj(bieg) -> None:
         "podpis": bieg["podpis"], "xlsx": buf.getvalue(), "frazy": d.do_sprawdzenia, "info": bieg["info"],
         "bledy": list(bieg["bledy"]), "oceny": oceny, "z_cache": bieg["z_cache"],
         "filtry": len(linki), "linki": len(wszystkie),
-        "bez_wolumenu": sum(k[2].zrodlo_wolumenu == "brak danych" for k in wszystkie),
+        "bez_wolumenu": sum(not k[2].wolumen for k in wszystkie),
         "malo": sum(len(ks) < 10 for ks in linki.values()),
         "embeddingi": bool(d.nr),
         "podglad": {u: [{"Anchor": k[2].anchor, "Wolumen": k[2].wolumen, "URL": k[2].url, "Relacja": k[1],
@@ -114,8 +114,8 @@ def _pokaz_wyniki(podpis) -> None:
                    + "\n".join(f"- {e}" for e in g["bledy"][:10]))
     if g["frazy"]:
         st.info(f"{len(g['frazy'])} fraz nie ma jeszcze wolumenu. Wklej liste do Ahrefs -> Keywords Explorer (Polska), "
-                "wyeksportuj CSV i wgraj w polu 'Ahrefs: brakujace wolumeny'. Frazy bez wyniku w Ahrefs "
-                "zostana na liscie - to normalne.")
+                "wyeksportuj CSV i dodaj w polu 'Ahrefs: brakujace wolumeny' (obok plikow, "
+                "ktore juz tam sa). Lista zawiera tylko frazy, ktorych jeszcze nie sprawdzono.")
         st.download_button("⬇️ Lista fraz do Ahrefs (TXT)", "\n".join(g["frazy"]).encode("utf-8"),
                            "frazy-do-ahrefs.txt", "text/plain")
     if "xlsx" not in g:
@@ -156,8 +156,7 @@ def pokaz(pliki: dict, domyslne: dict) -> None:
     konkurencja = st.checkbox("Filtr marki moze linkowac do filtrow innych marek", value=True, disabled=zajety)
     sufiks = st.text_input("Staly dopisek na koncu H1 do usuniecia (opcjonalnie)", value=domyslne["sufiks"],
                            disabled=zajety)
-    st.caption("Strony inne niz 200, noindex i soft-404 sa zawsze pomijane. Linki, ktore sa juz na stronie, "
-               "zostaja i maja oznaczenie w kolumnie Juz_na_stronie.")
+    st.caption("Strony inne niz 200, noindex i soft-404 sa zawsze pomijane.")
     uzyj_ai = st.checkbox("Ocena AI propozycji opartych tylko na embeddingach", value=bool(domyslne["klucz"]),
                           disabled=zajety, help="OpenAI dostaje Title i H1 obu stron. Pary z ocena NIE odpadaja, "
                                                 "a ich miejsce zajmuje nastepna propozycja. Oceny z Supabase sa "
