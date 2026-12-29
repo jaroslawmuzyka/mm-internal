@@ -219,6 +219,14 @@ NIE_PRZYMIOTNIK = {"pendrive", "noże", "kable", "folie", "karmy", "puzzle", "ni
 UNIKAJ = {"tv", "case", "gaming", "gracza", "obudowa", "smartwatch", "konsole"}   # zamiennik tylko, gdy slowo jest w H1
 
 
+# Wyjatki: za ogolne jako skrot dluzszej nazwy ("Uchwyty" dla uchwytow do projektorow). Dozwolone, gdy to cale H1.
+ZLE_SKROTY = {"dyski", "folie", "uchwyty", "multimedia", "koncowki", "golenie", "akcesoria do kuchni", "kuchnia gotowanie"}
+
+
+def zly_skrot(q: str, p) -> bool:
+    return norm(q) in ZLE_SKROTY and norm(q) != norm(p.h1)
+
+
 def pojedyncza(a: str) -> str | None:
     """'Klawiatury gamingowe Logitech' -> 'Klawiatura gamingowa Logitech'; None, gdy nie umiemy."""
     ts, rodzaj, koniec = a.split(), None, 0
@@ -649,7 +657,10 @@ def nadaj_anchory(strony: dict, rank: dict, wol: dict, reczne: dict, wol_frazy=(
 
     def z_frazy(u, q, v, zrodlo):
         a = _jednostka(ladnie(q, marki, ogon, strony[u].h1), strony[u])
-        ustaw(strony[u], a, zrodlo, wol.get(norm(a), v))
+        w = wol.get(norm(a), v)
+        if not w and _jednostka(q, strony[u]) != q:         # Ahrefs zna "zmywarka 60 beko", a nie "... 60 cm ..."
+            w = v
+        ustaw(strony[u], a, zrodlo, w)
 
     for u, a in reczne.items():
         if u in strony:
@@ -670,6 +681,8 @@ def nadaj_anchory(strony: dict, rank: dict, wol: dict, reczne: dict, wol_frazy=(
         pierwsze = {x for a in p.warianty for x in _syn(slowa(a)[0]) | {slowa(a)[0]}} if p.warianty else set()
         for n in indeks.szukaj(wymagania[u]) | (wlasne.keys() & wol.keys()):
             if not wol.get(n) or not (n in wlasne or (fraza_ok(n, p, wymagania[u]) and poprawna(n, formy))):
+                continue
+            if zly_skrot(n, p):
                 continue
             q = wlasne.get(n) or min(czyste[n], key=lambda x: (_zapis(x, p.h1), x))
             # liczba mnoga wygrywa z pojedyncza dopiero, gdy ma 3x wiekszy wolumen (jednolity zapis)
@@ -1034,7 +1047,7 @@ def przygotuj(dane, bez_konkurencji=False):
     znane, lista = {q.lower() for q in frazy}, set()        # dokladny zapis: "lodowka" ma inny wolumen niz "lodówka"
     for u, p in strony.items():
         if u in d.cele or (p.typ == "filter" and p.ok):
-            lista.update(a for a in zamienniki(p) if a not in znane)
+            lista.update(a for a in zamienniki(p) if a not in znane and not zly_skrot(a, p))
     d.do_sprawdzenia = sorted(lista)
     return strony, d, konflikty, odrzucone, obce
 
